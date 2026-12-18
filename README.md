@@ -234,10 +234,6 @@ Use environment-specific resource names, credential references and permissions f
 - Extending a CI workflow into automated ECS Fargate deployment.
 - Validating deployment state, task health, load-balanced application reachability and pipeline notifications.
 
-## Scope and future improvements
-
-This project demonstrates a working CI/CD learning environment. Future improvements could include automated smoke tests, explicit deployment-stability checks, rollback automation, image vulnerability scanning and Infrastructure as Code.
-
 ## Acknowledgements
 
 VProfile is the sample application used for this DevOps implementation. Credit belongs to the original application authors and any learning resources used. The focus of this repository is the CI/CD implementation, infrastructure configuration and deployment workflow.
