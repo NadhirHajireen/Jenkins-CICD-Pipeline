@@ -16,7 +16,7 @@ pipeline {
         appRegistry = "221950623970.dkr.ecr.us-east-1.amazonaws.com/vprofile-image"
         vprofileRegistry = "https://221950623970.dkr.ecr.us-east-1.amazonaws.com"
         cluster = "vprofile"
-        service = "vproappservice"
+        service = "vprofile-service"
     }
 
     stages {
