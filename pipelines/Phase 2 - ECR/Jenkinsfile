@@ -1,0 +1,118 @@
+def COLOR_MAP = [
+    'SUCCESS': 'Good', 
+    'FAILURE': 'Danger',
+]
+
+pipeline {
+    agent any
+
+    tools {
+        maven "MAVEN3.9"
+        jdk "JDK17"
+    }
+
+    environment {
+        registryCredential = 'ecr:us-east-1:awscreds'
+        appRegistry = "221950623970.dkr.ecr.us-east-1.amazonaws.com/vprofile-image"
+        vprofileRegistry = "https://221950623970.dkr.ecr.us-east-1.amazonaws.com"
+    }
+
+    stages {
+        stage('Fetch Code') {
+            steps {
+                git branch: 'docker', url: 'https://github.com/hkhcoder/vprofile-project.git'
+            }
+        }
+
+        stage('Build') {
+            steps {
+                sh 'mvn install -DskipTests'
+            }
+
+            post {
+                success {
+                    echo 'Now Archiving it...'
+                    archiveArtifacts artifacts: '**/target/*.war'
+                }
+            }
+        }
+
+        stage('Unit Test') {
+            steps {
+                sh 'mvn test'
+            }
+        }
+
+        stage('Checkstyle Analysis') {
+            steps {
+                sh 'mvn checkstyle:checkstyle'
+            }
+        }
+
+        stage('Sonar Code Analysis') {
+            environment {
+                scannerHome = tool 'SONAR8.0'
+            }
+
+            steps {
+                withSonarQubeEnv('sonarserver') {
+                    sh '''${scannerHome}/bin/sonar-scanner \
+                        -Dsonar.projectKey=vprofile \
+                        -Dsonar.projectName=vprofile \
+                        -Dsonar.projectVersion=1.0 \
+                        -Dsonar.sources=src/ \
+                        -Dsonar.java.binaries=target/classes \
+                        -Dsonar.junit.reportsPath=target/surefire-reports \
+                        -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml \
+                        -Dsonar.java.checkstyle.reportPaths=target/checkstyle-result.xml'''
+                }
+            }
+        }
+
+        stage("Quality Gate") {
+            steps {
+                timeout(time: 1, unit: 'HOURS') {
+                    // Parameter indicates whether to set pipeline to UNSTABLE if Quality Gate fails
+                    // true = set pipeline to UNSTABLE, false = don't
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
+
+        stage('Build App Image') {
+          steps {
+            script {
+                dockerImage = docker.build( appRegistry + ":$BUILD_NUMBER", "./Docker-files/app/multistage/")
+                }
+            }
+        }
+
+        stage('Upload App Image') {
+          steps{
+            script {
+              docker.withRegistry( vprofileRegistry, registryCredential ) {
+                dockerImage.push("$BUILD_NUMBER")
+                dockerImage.push('latest')
+              }
+            }
+          }
+        }
+
+        stage("Remove Container Image") {
+            steps {
+                sh 'docker rmi -f $(docker images -a -q)'
+            }
+        }
+
+        stage("Slack Notification") {
+            steps {
+                echo 'Slack Notifications.'
+                slackSend(
+                    channel: '#ci-pipeline',
+                    color: COLOR_MAP[currentBuild.currentResult],
+                    message: "*${currentBuild.currentResult}:* Job ${env.JOB_NAME} build ${env.BUILD_NUMBER} \n More info at: ${env.BUILD_URL}"
+                )
+            }
+        }
+    }
+}
